@@ -1,0 +1,28 @@
+[Unit]
+Description=AboveVTT RunicTable backend
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=abovevtt
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+PrivateDevices=yes
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+EnvironmentFile=-/etc/abovevtt/environment
+EnvironmentFile=-/etc/abovevtt/runictable.env
+WorkingDirectory=/opt/abovevtt
+Environment=TABLE_NAME=abovevtt
+ExecStart=/usr/bin/node --no-warnings standalone/server.js
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+StandardOutput=null
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

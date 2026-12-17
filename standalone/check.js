@@ -1,0 +1,115 @@
+// Run as root on the container against the running service.
+const {execFileSync} = require('node:child_process')
+const {once} = require('node:events')
+const assert = require('node:assert/strict')
+const WS = require('ws')
+const campaign = require('node:crypto').randomUUID()
+const keys = new Set()
+const cli = (...args) => execFileSync('node',[__dirname+'/keys.js', ...args],{encoding:'utf8'})
+function issue(role, workspace=campaign) {
+  const result = role === 'owner' ? cli('issue-owner',workspace,'1') : cli('issue',campaign,role,'1')
+  const id = result.split(' ')[1]
+  keys.add(id)
+  return {id,key:result.trim().split(' ').pop()}
+}
+const api = (user,action,method='GET',origin='https://www.dndbeyond.com',id=campaign) =>
+  fetch('http://127.0.0.1/'+(action === 'ticket' ? action : 'services?campaign='+id+'&action='+action),
+    {method,headers:{Origin:origin,Authorization:'Bearer '+user.key}})
+const ticket = async user => (await (await api(user,'ticket','POST')).json()).ticket
+const socket = token => new WS('ws://127.0.0.1/prod',['abovevtt',token])
+async function run() {
+  // Test with a disposable workspace. Use only read calls against the live database.
+  const owner = issue('owner')
+  const authorized = (path,method='GET') => fetch('http://127.0.0.1/'+path,
+    {method, headers:{Authorization:'Bearer '+owner.key}})
+  const session = await (await authorized('session')).json()
+  assert.equal(session.workspace,campaign)
+  assert.equal(session.role,'owner')
+  for (const id of ['123','456']) assert.equal((await api(owner,'getCampaignData','GET',undefined,id)).status,200)
+  assert.equal((await api(owner,'getCampaignData','GET',undefined,'other:123')).status,403)
+  assert.equal((await authorized('ticket','POST')).status,403)
+  if (process.env.TEST_DISPOSABLE_DB === '1') {
+    const invite = op => authorized('invites?campaign=123&op='+op,'POST')
+    const link = await (await invite('create')).json()
+    const guest = new URL(link.link).hash.slice(1)
+    const guestFetch = (path='play/state',body) => fetch('http://127.0.0.1/'+path,{
+      headers:{Authorization:'Bearer '+guest},method:body?'POST':'GET',body:JSON.stringify(body)})
+    assert.equal((await guestFetch('session')).status,401)
+    assert.equal((await guestFetch('services?campaign=123&action=getCampaignData')).status,401)
+    assert.equal((await guestFetch('invites?campaign=123&op=create',{})).status,401)
+    const roll = await (await guestFetch(undefined,{type:'roll',sides:20,name:'Guest'})).json()
+    assert.ok(roll.events[0].roll>=1 && roll.events[0].roll<=20)
+    assert.equal(roll.map,null)
+    const {sql} = require('./local')
+    const insert=(id,data)=>sql('INSERT INTO records VALUES(?,?,?)',campaign+':123',id,JSON.stringify({data}))
+    await insert('playerscene',{players:'safe'})
+    await insert('scenes#safe#scenedata',{player_map:'https://example.org/map',dm_map:'hidden',tokens:[{hidden:true}]})
+    assert.equal((await invite('publish')).status,200)
+    const board=await (await guestFetch()).json()
+    assert.equal(board.map,'https://example.org/map')
+    assert.ok(!JSON.stringify(board).includes('hidden'))
+    assert.equal((await invite('hide')).status,200)
+    assert.equal((await (await guestFetch()).json()).map,null)
+    const sendFrame=frame=>fetch('http://127.0.0.1/invites?campaign=123&op=live',{
+      method:'POST',headers:{Authorization:'Bearer '+owner.key},body:JSON.stringify(frame)})
+    const frame={scene:'safe',tokens:[{name:'Hero',id:'hero',x:0.25,y:0.5,size:.1,movable:true,dmNote:'hidden'}],
+      order:[{id:'hero',current:true,initiative:'13'},{id:'hidden'}],round:'3',image:'data:image/webp;base64,AAAA'}
+    assert.equal((await sendFrame({...frame,scene:'secret'})).status,409)
+    assert.equal((await sendFrame(frame)).status,200)
+    const state=await (await guestFetch()).json()
+    assert.equal(state.frame.order.length,1)
+    assert.equal(state.frame.round,'3')
+    assert.ok(!JSON.stringify(state).includes('hidden'))
+    assert.equal((await guestFetch(undefined,{name:'Guest',type:'move',id:'hidden',x:.5,y:.5})).status,400)
+    assert.equal((await guestFetch(undefined,{name:'Guest',type:'move',id:'hero',x:.5,y:.5})).status,200)
+    const next=await (await sendFrame({...frame,image:undefined})).json()
+    assert.equal(next.move.id,'hero')
+    assert.equal((await (await sendFrame({...frame,ack:next.move.request})).json()).move,null)
+    assert.equal((await sendFrame({stop:true})).status,200)
+    assert.equal((await (await guestFetch()).json()).frame,null)
+    assert.equal((await invite('create')).status,200)
+    assert.equal((await guestFetch()).status,401)
+    assert.equal((await invite('revoke')).status,200)
+    const write = await fetch('http://127.0.0.1/services?campaign=123&action=setCampaignData',{
+      method:'PUT', headers:{Authorization:'Bearer '+owner.key,'Content-Type':'application/json'},
+      body:JSON.stringify({marker:campaign})
+    })
+    assert.equal(write.status,200)
+    const read = async (grant,id) => (await (await api(grant,'getCampaignData','GET',undefined,id)).json()).Item?.data?.marker
+    assert.equal(await read(owner,'123'),campaign)
+    assert.equal(await read(owner,'456'),undefined)
+    assert.equal(await read(issue('owner','other'),'123'),undefined)
+    assert.equal(await read(issue('owner'),'123'),campaign)
+  }
+  const scoped = await (await authorized('ticket?campaign=123','POST')).json()
+  const conn = socket(scoped.ticket)
+  await once(conn,'open')
+  conn.send(JSON.stringify({action:'sendmessage',campaignId:'456',eventType:'custom/myVTT/playerjoin'}))
+  assert.equal((await once(conn,'close'))[0],1008)
+  const dm = issue('dm'), player = issue('player')
+  assert.equal((await api(dm,'getSceneList')).status,200)
+  assert.equal((await api(dm,'getSceneList','GET','https://bad.example')).status,403)
+  assert.equal((await api(dm,'getSceneList','GET',undefined,'other')).status,403)
+  assert.equal((await api(player,'setCampaignData','POST')).status,403)
+  assert.equal((await api(player,'getSceneList')).status,403)
+  assert.deepEqual(await (await api(player,'getCurrentScene')).json(),{playerscene:''})
+  const token = await ticket(player)
+  const s = socket(token)
+  await once(s,'open')
+  assert.equal(s.protocol,'abovevtt')
+  await assert.rejects(once(socket(token),'open'),/403/)
+  const msg = {action:'sendmessage',campaignId:campaign,eventType:'custom/myVTT/playerjoin'}
+  s.send(JSON.stringify(msg))
+  assert.equal(JSON.parse((await once(s,'message'))[0]).eventType,'custom/myVTT/fetchscene')
+  s.send(JSON.stringify({...msg,eventType:'custom/myVTT/delete_scene',DM:true}))
+  assert.equal((await once(s,'close'))[0],1008)
+  const unused = await ticket(dm)
+  cli('revoke',dm.id)
+  keys.delete(dm.id)
+  await assert.rejects(once(socket(unused),'open'),/403/)
+  assert.equal((await api(dm,'getSceneList')).status,401)
+  console.log('Access checks passed')
+}
+process.on('exit',()=>{for (const id of keys) cli('revoke',id)})
+setTimeout(()=>process.exit(1),8000).unref()
+run().catch(e=>{console.error(e.message);process.exit(1)})

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AboveVTT RunicTable · Player table</title>
+<link rel="stylesheet" href="/play.css">
+<script defer src="/play.js"></script>
+</head>
+<body>
+<header><strong>◇ AboveVTT RunicTable</strong><span id="status" role="status">Joining table…</span></header>
+<main hidden>
+<section>
+<div id="board">
+<img hidden alt="Shared player map" referrerpolicy="no-referrer">
+<p id="waiting">Waiting for the DM to share a map</p>
+<svg aria-label="Player markers" viewBox="0 0 1000 700" preserveAspectRatio="none"></svg>
+</div>
+<p id="tip">Click the board to move your marker. Everyone with this link shares the table.</p>
+<div id="combat" hidden><strong></strong><ol></ol></div>
+</section>
+<aside>
+<button id="account">Sign in with Discord to save your name</button>
+<span id="accountMessage" role="status"></span>
+<label>Display name <input id="name" maxlength="32" autocomplete="off"></label>
+<div id="history" aria-live="polite"></div>
+<form><input placeholder="Message the table" aria-label="Message" required maxlength="300"><button>Send</button></form>
+<div class="dice"><select aria-label="Die"><option>4</option><option>6</option><option>8</option><option>10</option><option>12</option><option selected>20</option><option>100</option></select><button type="button" id="roll">Roll die</button></div>
+</aside>
+</main>
+</body>
+</html>
