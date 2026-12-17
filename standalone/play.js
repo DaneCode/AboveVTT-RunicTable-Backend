@@ -21,6 +21,7 @@ function render({map,events,markers,frame}) {
     revision=liveImage=undefined
   }
   const tokens=frame?.tokens || []
+  showActions(frame,tokens)
   if(!tokens.some(t=>t.id===selected && t.movable)) selected=undefined
   $('#tip').textContent=selected?'Click a destination to request a move. Click the token again to cancel.':
     frame?'Live table · Select a teal token to request a move, or click the board to place a marker.':'Click the board to move your marker.'
@@ -111,6 +112,10 @@ async function update(action) {
       message.textContent='Player session expired or blocked. You are now a guest.'
       return
     }
+    if(action?.type==='combat' && response.status===409) {
+      $('#actionStatus').textContent='A request is pending. Try again after DM review.'
+      return
+    }
     if(!response.ok) throw Error()
     sessionStorage.setItem('guest',key)
     if(action?.type==='profile') return true
@@ -133,7 +138,7 @@ $('form').onsubmit=async e=>{
   const input=$('form input'), text=input.value
   if(await update({type:'chat',text}) && input.value===text) input.value=''
 }
-$('#roll').onclick=()=>update({type:'roll',sides:Number($('select').value)})
+$('#roll').onclick=()=>update({type:'roll',sides:Number($('.dice select').value)})
 async function poll() {
   await update()
   if(!stopped) setTimeout(poll,1200)
@@ -185,5 +190,44 @@ async function join() {
   }
   if(token) account.textContent='Sign out of Discord'
   poll()
+}
+const field=id=>$('#'+id)
+for(const type of 'untyped acid bludgeoning cold fire force lightning necrotic piercing poison psychic radiant slashing thunder'.split(' ')){
+  field('damageType').add(new Option(type,type))
+}
+function showActions(frame,tokens){
+  const actors=tokens.filter(t=>t.actor)
+  $('#actions').hidden=!frame?.combat || !actors.length
+  for(const [id,list] of [['actor',actors],['target',tokens]]){
+    const select=field(id)
+    const values=list.map(t=>[t.id,t.name+' · '+(tokens.indexOf(t)+1)])
+    const signature=JSON.stringify(values)
+    if(select.dataset.list===signature) continue
+    const old=select.value
+    select.dataset.list=signature
+    select.replaceChildren(...values.map(([value,text])=>new Option(text,value)))
+    if(list.some(t=>t.id===old)) select.value=old
+  }
+}
+$('#kind').onchange=()=>{
+  const kind=$('#kind').value
+  for(const id of ['target','amount','bonus','mode','damageType']){
+    field(id).parentElement.hidden=kind==='death' ||
+      (kind!=='attack' && ['bonus','mode'].includes(id)) || (kind==='heal' && id==='damageType')
+  }
+}
+$('#submitAction').onclick=async()=>{
+  const read=id=>field(id).value
+  const kind=read('kind'), actor=read('actor')
+  const status=$('#actionStatus')
+  status.textContent='Sending…'
+  $('#submitAction').disabled=true
+  const ok=await update({type:'combat',actor,kind,target:kind==='death'?actor:read('target'),
+    amount:kind==='death'?'1':read('amount').trim().toLowerCase(),
+    bonus:kind==='attack'?Number(read('bonus')):0,mode:kind==='attack'?read('mode'):'normal',
+    damageType:read('damageType')})
+  $('#submitAction').disabled=false
+  if(ok) status.textContent='Sent for DM review. Watch the chat for the result. Requests expire after 90 seconds.'
+  else if(status.textContent==='Sending…') status.textContent='Check the tokens and dice, such as 2d6+3, and try again.'
 }
 join()

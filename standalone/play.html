@@ -23,6 +23,18 @@
 <button id="account">Sign in with Discord to save your name</button>
 <span id="accountMessage" role="status"></span>
 <label>Display name <input id="name" maxlength="32" autocomplete="off"></label>
+<details id="actions" hidden>
+<summary>Combat action</summary>
+<label>Acting token<select id="actor"></select></label>
+<label>Action<select id="kind"><option value="attack">Attack vs AC</option><option value="damage">Damage</option><option value="heal">Heal</option><option value="death">Death save</option></select></label>
+<label>Target<select id="target"></select></label>
+<label>Attack bonus<input id="bonus" type="number" min="-50" max="50" value="0"></label>
+<label>Roll<select id="mode"><option>normal</option><option>advantage</option><option>disadvantage</option></select></label>
+<label>Amount or dice<input id="amount" value="1d8" maxlength="12"></label>
+<label>Damage type<select id="damageType"></select></label>
+<button id="submitAction">Ask DM to roll</button>
+<p id="actionStatus" role="status"></p>
+</details>
 <div id="history" aria-live="polite"></div>
 <form><input placeholder="Message the table" aria-label="Message" required maxlength="300"><button>Send</button></form>
 <div class="dice"><select aria-label="Die"><option>4</option><option>6</option><option>8</option><option>10</option><option>12</option><option selected>20</option><option>100</option></select><button type="button" id="roll">Roll die</button></div>

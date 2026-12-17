@@ -29,3 +29,9 @@ circle.selected { stroke:white; stroke-width:6 }
 #combat ol { display:flex; flex-wrap:wrap; gap:.5rem; list-style:none; padding:0 }
 #combat li { background:#293d46; padding:.4rem .8rem; border-radius:6px }
 #combat li.current { background:#ebc991; color:#16252e }
+#actions { border:1px solid #47606a; border-radius:8px; padding:.75rem }
+#actions summary { color:#ebc991; cursor:pointer; font-weight:bold }
+#actions label, #actions button { margin-top:.55rem }
+#actions label:not([hidden]) { display:block }
+#actions select { display:block; width:100% }
+#actionStatus { font-size:.9rem; margin-bottom:0 }

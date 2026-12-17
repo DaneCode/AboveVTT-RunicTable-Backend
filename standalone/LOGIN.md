@@ -58,3 +58,9 @@ Players can optionally sign in with Discord to save a display name in SQLite acr
 Open the toolbar icon from a campaign page. Confirm the number under **Invite players**, create a link and share it privately. Save the link before leaving the settings page. The server stores only its digest. There is one 12-hour link per campaign. Creating another link replaces it immediately. Revoking it stops future requests. Anyone with the link can join, including anyone it is forwarded to. Guest names are self-selected and markers use those names. Use distinct names.
 
 Open **Open player table** to join your players. The guest board synchronizes its own markers, last 50 messages and server-rolled dice every two seconds. These are temporary and reset on restart. They do not update the extension's tokens or chat. **Publish full player image** shares the entire current player image URL without fog, including any URL parameters. Only publish a public image safe for every guest. DM maps, tokens and notes are excluded. Videos and private images are unsupported. Scene changes are not automatically published. Hiding a map cannot recall images or URLs already viewed.
+
+## Guest combat
+
+Use the matching extension and enable **Combat automation** and **Allow guest requests** in the DM's live table. The guest can propose an attack, damage, healing or a death save. The DM verifies who controls the token and approves or declines. Only the DM client rolls and applies combat changes. An invitation grants no right to update a token directly.
+
+The relay accepts one pending request per eligible actor and up to 12 at a time per table. Requests expire in 90 seconds. They are in memory and disappear on restart, scene change, lost visibility or when the DM disables requests. The server shares decisions in table chat. See the [extension guide](https://github.com/DaneCode/AboveVTT/blob/main/selfhost/README.md) for DM controls.

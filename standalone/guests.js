@@ -42,6 +42,7 @@ async function manage(user,op,req) {
   const room=roomFor(link)
   if (op==='live') return live.sync(room,link,req)
   if (room.live?.until>Date.now() && op==='publish') return [409]
+  room.actions=[]
   delete room.live
   room.move=null
   let map = null
@@ -103,7 +104,10 @@ async function route(req,res,path,consume) {
       player.nickname=name
     }
     if(msg.type==='profile' && player) return res.end('{}')
-    if(msg.type==='move') {
+    if(msg.type==='combat') {
+      const error=require('./combat').request(room,msg,name)
+      if(error) return fail(error)
+    } else if(msg.type==='move') {
       const error=live.requestMove(room,msg,name)
       if(error) return fail(error)
     } else if(msg.type==='marker' && Number.isFinite(msg.x) && Number.isFinite(msg.y) &&
